@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="container mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Manage Questions</h2>
+    <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+  </div>
+
+  <table class="table table-bordered table-striped">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Standard</th>
+        <th>Subject</th>
+        <th>Chapter</th>
+        <th>Category</th>
+        <th>Text</th>
+        <th>Image</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for q in questions %}
+      <tr>
+        <td>{{ q.id }}</td>
+        <td>{{ q.standard }}</td>
+        <td>{{ q.subject }}</td>
+        <td>{{ q.chapter }}</td>
+        <td>{{ q.category }}</td>
+        <td>{{ q.text|truncate(50) }}</td>
+        <td>
+          {% if q.image_filename %}
+            <img src="{{ url_for('static', filename='uploads/' + q.image_filename) }}" width="80">
+          {% else %}
+            -
+          {% endif %}
+        </td>
+        <td>
+          <form action="{{ url_for('main.delete_question', question_id=q.id) }}" method="post" onsubmit="return confirm('Are you sure?');">
+            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Welcome, {{ user }}!</h2>
+<form method="post" action="{{ url_for('main.editor') }}" class="row g-3">
+  <div class="col-auto">
+    <label>Standard</label>
+    <select name="standard" class="form-select">
+      {% for s in standards %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <label>Subject</label>
+    <select name="subject" class="form-select">
+      {% for s in subjects %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto align-self-end">
+    <button class="btn btn-success">Open Editor</button>
+  </div>
+</form>
+
+<hr>
+<p>
+  <a href="{{ url_for('main.import_questions') }}" class="btn btn-outline-secondary">Import Questions (CSV/XLSX)</a>
+  <a href="{{ url_for('main.manage_questions') }}" class="btn btn-outline-primary">Manage Questions</a>
+  <a href="{{ url_for('auth.logout') }}" class="btn btn-outline-danger">Logout</a>
+</p>
+
+{% endblock %}

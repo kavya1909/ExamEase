@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block head %}
+<style>
+.container-flex { display:flex; gap:20px; align-items:flex-start; }
+.left, .right { border:1px solid #dcdcdc; padding:12px; height:78vh; overflow:auto; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,0.03); border-radius:6px; }
+.left { width:44% }
+.right { width:56% }
+
+.q-category { margin-bottom:12px; }
+.q-category > h6 { margin-bottom:8px; font-weight:600; font-size:0.95rem; }
+.question { padding:10px; border:1px solid #f0f0f0; border-radius:6px; margin-bottom:8px; background:#fbfbfb; }
+.question .meta { font-size:0.85rem; color:#666; margin-bottom:6px; }
+.question .text { white-space:pre-wrap; margin-bottom:6px; }
+
+.category-block { margin-bottom:16px; padding:10px; border:1px solid #efefef; border-radius:6px; background:#fafafa; }
+.category-block h5 { margin:0 0 8px 0; font-size:1rem; }
+.category-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+.badge-cat { text-transform:uppercase; font-weight:600; letter-spacing:0.6px; background:#2f6fcb; color:white; padding:6px 10px; border-radius:6px; font-size:0.85rem; }
+
+.paper-details { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.paper-details .form-control { min-width:160px; }
+
+.small-muted { font-size:0.85rem; color:#666; }
+.btn-small { padding:6px 10px; font-size:0.9rem; }
+
+@media (max-width:900px) {
+  .container-flex { flex-direction:column; }
+  .left, .right { width:100%; height:auto }
+}
+</style>
+{% endblock %}
+
+{% block body %}
+<h4>Standard: {{ standard }} | Subject: {{ subject }}</h4>
+
+<div class="mb-3 paper-details">
+  <input id="schoolName" class="form-control" placeholder="School name (optional)">
+  <input id="examName" class="form-control" placeholder="Exam name (optional)">
+  <input id="examDate" type="date" class="form-control">
+  <input id="totalTime" class="form-control" placeholder="Total time (e.g., 2 hrs)">
+  <input id="manualTotalMarks" class="form-control" placeholder="(Optional) Max Marks — leave blank to auto-calc">
+  <div style="display:flex; align-items:center; gap:8px;">
+    <div class="small-muted">Calculated Total Marks:</div>
+    <div><strong id="calculatedTotalMarks">0</strong></div>
+  </div>
+</div>
+
+<div class="mb-2">
+  Filter by chapter:
+  <select id="chapterFilter" class="form-select d-inline-block" style="width:auto">
+    <option value="__all__">All chapters</option>
+    {% for c in chapters %}
+      <option value="{{ c }}">{{ c }}</option>
+    {% endfor %}
+  </select>
+  <button id="refresh" class="btn btn-sm btn-secondary btn-small">Refresh</button>
+</div>
+
+<div class="container-flex">
+  <div class="left">
+    <h5>Questions (select to add)</h5>
+    <div id="questionsList"></div>
+
+    <hr>
+    <h6>Add new question</h6>
+    <form id="uploadForm" enctype="multipart/form-data">
+      <div class="mb-2">
+        <label class="form-label small-muted">Optional image</label>
+        <input type="file" name="file" accept="image/*" class="form-control form-control-sm">
+      </div>
+      <div class="mb-2">
+        <input name="chapter" placeholder="Chapter" class="form-control form-control-sm" />
+      </div>
+      <div class="mb-2">
+        <select name="category" class="form-select form-select-sm">
+          <option value="mcq">MCQ</option>
+          <option value="fill_blank">Fill in the blanks</option>
+          <option value="short">Short</option>
+          <option value="long">Long</option>
+          <option value="true_false">True / False</option>
+        </select>
+      </div>
+      <div class="mb-2">
+        <textarea name="text" class="form-control form-control-sm" rows="3" placeholder="Question text"></textarea>
+      </div>
+      <input type="hidden" id="std" value="{{ standard }}">
+      <input type="hidden" id="sub" value="{{ subject }}">
+      <button class="btn btn-primary btn-small">Add question</button>
+    </form>
+  </div>
+
+  <div class="right">
+    <h5>Generated Paper</h5>
+    <div id="paper">
+      <div class="small-muted">No questions added yet.</div>
+    </div>
+
+    <div class="mt-3" style="display:flex; gap:8px; align-items:center;">
+      <button id="downloadDocx" class="btn btn-success">Download DOCX</button>
+      <button id="downloadPdf" class="btn btn-secondary">Download PDF</button>
+      <button id="clearAll" class="btn btn-outline-danger">Clear All</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const standard = document.getElementById('std').value;
+const subject = document.getElementById('sub').value;
+let questions = [];
+let selected = {};
+
+const CATEGORY_LABELS = {
+  "mcq": "MCQ",
+  "fill_blank": "Fill in the blanks",
+  "short": "Short",
+  "long": "Long",
+  "true_false": "True / False"
+};
+
+function el(tag, cls){ const d=document.createElement(tag); if(cls) d.className=cls; return d; }
+
+async function loadQuestions(chapter='__all__'){
+  const res = await fetch(`/api/questions?standard=${encodeURIComponent(standard)}&subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(chapter)}`);
+  questions = await res.json();
+  renderQuestions();
+}
+
+function renderQuestions(){
+  const out=document.getElementById('questionsList'); out.innerHTML='';
+  const groups={};
+  for(const q of questions){
+    if(!groups[q.category]) groups[q.category]=[];
+    groups[q.category].push(q);
+  }
+  const catOrder=Object.keys(groups).sort();
+  for(const cat of catOrder){
+    const wrap=el('div','q-category');
+    const hdr=el('h6');
+    hdr.innerHTML=`<span class="badge-cat">${CATEGORY_LABELS[cat] || cat}</span>`;
+    wrap.appendChild(hdr);
+    for(const q of groups[cat]){
+      const div=el('div','question');
+      const meta=el('div','meta'); meta.textContent=`Chapter: ${q.chapter || 'Misc'}`;
+      const txt=el('div','text'); txt.innerHTML=q.text.replace(/\n/g,'<br>');
+      div.appendChild(meta); div.appendChild(txt);
+      if(q.image_filename){
+        const im=el('div'); im.innerHTML=`<img src="/static/uploads/${q.image_filename}" style="max-width:180px;margin-bottom:6px">`;
+        div.appendChild(im);
+      }
+      const btn=el('button','btn btn-sm btn-outline-primary'); btn.textContent='Add';
+      btn.onclick=()=>addToPaper(q);
+      div.appendChild(btn);
+      wrap.appendChild(div);
+    }
+    out.appendChild(wrap);
+  }
+  if(Object.keys(groups).length===0) out.innerHTML='<div class="small-muted">No questions found for this selection.</div>';
+}
+
+function addToPaper(q){
+  if(!selected[q.category]) selected[q.category]=[];
+  if(selected[q.category].some(x=>x.id===q.id)) return;
+  selected[q.category].push(q);
+  if(typeof selected[q.category].marks_per_question==='undefined') selected[q.category].marks_per_question=1;
+  renderPaper();
+}
+
+function removeFromPaper(cat,id){
+  selected[cat]=selected[cat].filter(x=>x.id!==id);
+  if(selected[cat].length===0) delete selected[cat];
+  renderPaper();
+}
+
+function clearAll(){ selected={}; renderPaper(); }
+
+function renderPaper(){
+  const paper=document.getElementById('paper'); paper.innerHTML='';
+  const cats=Object.keys(selected).sort();
+  if(cats.length===0){ paper.innerHTML='<div class="small-muted">No questions selected.</div>'; updateCalculatedTotal(); return; }
+
+  for(const cat of cats){
+    const block=el('div','category-block');
+    const header=el('div','category-header');
+    const title=el('h5'); title.textContent=CATEGORY_LABELS[cat] || cat;
+    header.appendChild(title);
+
+    const rightControls=el('div');
+    const countSpan=el('span','small-muted'); countSpan.innerHTML=`Selected: <strong>${selected[cat].length}</strong>`;
+    const marksInput=el('input','form-control form-control-sm marksinput');
+    marksInput.type='number'; marksInput.min=0; marksInput.value=selected[cat].marks_per_question||1;
+    marksInput.style.width='90px'; marksInput.dataset.cat=cat;
+    marksInput.oninput=()=>{ const v=Number(marksInput.value)||0; selected[cat].marks_per_question=v; updateCalculatedTotal(); };
+    rightControls.appendChild(countSpan); rightControls.appendChild(marksInput);
+    header.appendChild(rightControls);
+
+    block.appendChild(header);
+    const list=el('div');
+    for(const q of selected[cat]){
+      const qdiv=el('div'); qdiv.style.marginTop='8px';
+      qdiv.innerHTML=`<div><em>${q.text.replace(/\\n/g,'<br>')}</em></div>`;
+      if(q.image_filename){ qdiv.innerHTML+=`<img src="/static/uploads/${q.image_filename}" style="max-width:220px;margin-bottom:6px">`; }
+      const btn=el('button','btn btn-sm btn-outline-danger'); btn.textContent='Remove';
+      btn.onclick=()=>removeFromPaper(cat,q.id);
+      qdiv.appendChild(btn);
+      list.appendChild(qdiv);
+    }
+    block.appendChild(list);
+    paper.appendChild(block);
+  }
+  updateCalculatedTotal();
+}
+
+function updateCalculatedTotal(){
+  let total=0;
+  for(const cat of Object.keys(selected)){
+    const cnt=selected[cat].length;
+    const marks=selected[cat].marks_per_question||1;
+    total+=cnt*marks;
+  }
+  document.getElementById('calculatedTotalMarks').textContent=total;
+}
+
+document.getElementById('uploadForm').onsubmit=async(e)=>{
+  e.preventDefault();
+  const form=new FormData(e.target);
+  form.append('standard',standard);
+  form.append('subject',subject);
+  const res=await fetch('/api/add_question',{method:'POST',body:form});
+  const j=await res.json();
+  if(j.success){ alert('Added'); loadQuestions(); e.target.reset(); } else alert('Error');
+};
+
+async function getPayload(){
+  const payload={
+    standard,
+    subject,
+    school_name:document.getElementById('schoolName').value||'',
+    exam_name:document.getElementById('examName').value||'',
+    exam_date:document.getElementById('examDate').value||'',
+    total_time:document.getElementById('totalTime').value||'',
+    categories:[]
+  };
+  for(const cat of Object.keys(selected)){
+    const qs=selected[cat].map(q=>({id:q.id,text:q.text,image_filename:q.image_filename}));
+    payload.categories.push({category:cat,marks_per_question:selected[cat].marks_per_question||1,questions:qs});
+  }
+  const autoTotal=payload.categories.reduce((s,c)=>s+c.questions.length*(c.marks_per_question||0),0);
+  const manual=Number(document.getElementById('manualTotalMarks').value)||null;
+  payload.total_marks=manual&&manual>0?manual:autoTotal;
+  return payload;
+}
+
+document.getElementById('downloadDocx').onclick=async()=>{
+  const payload=await getPayload();
+  const res=await fetch('/download/docx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok){ const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='question_paper.docx'; a.click(); }
+  else alert('Error generating DOCX');
+};
+
+document.getElementById('downloadPdf').onclick=async()=>{
+  const payload=await getPayload();
+  const res=await fetch('/download/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(res.ok){ const blob=await res.blob(); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='question_paper.pdf'; a.click(); }
+  else alert('Error generating PDF');
+};
+
+document.getElementById('chapterFilter').onchange=()=>loadQuestions(document.getElementById('chapterFilter').value);
+document.getElementById('refresh').onclick=()=>loadQuestions(document.getElementById('chapterFilter').value);
+document.getElementById('clearAll').onclick=clearAll;
+loadQuestions();
+</script>
+{% endblock %}

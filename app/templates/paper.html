@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Question Paper</title>
+  <style>
+    body { font-family: "Times New Roman", Georgia, serif; padding: 28px; font-size: 12pt; color: #111; }
+    header { margin-bottom: 18px; text-align:center; }
+    .school { font-size: 16pt; font-weight:700; letter-spacing:0.6px; }
+    .exam { font-size: 14pt; margin-top:6px; font-weight:700; text-decoration: underline; }
+    .meta { margin-top:10px; color:#222; font-size:11pt; display:flex; justify-content:space-between; }
+    .meta-left { text-align:left; }
+    .meta-right { text-align:right; }
+    .subject-row { margin-top:10px; text-align:center; font-size:13pt; font-weight:700; border-top:1px solid #333; padding-top:8px;}
+    .instructions { margin-top:14px; margin-bottom:14px; }
+    .instructions b { text-decoration: underline; }
+    .instructions ul { margin-left:18px; }
+    .category { margin-top:18px; }
+    .category h3 { margin:0 0 6px 0; padding:6px; background:#f5f5f5; border-left:6px solid #222; border-radius:2px; display:inline-block; font-size:12pt; }
+    .subtotal { font-style:italic; margin-top:4px; color:#333; }
+    .question { margin-bottom:10px; }
+    img { max-width: 480px; margin-top:6px; display:block; }
+  </style>
+</head>
+<body>
+  {% set category_order = ['mcq', 'fill_blank', 'true_false', 'short', 'long'] %}
+  {% set titles = {
+    'mcq': 'I. Choose the correct answer from the given options',
+    'fill_blank': 'II. Fill in the blanks',
+    'true_false': 'III. State whether True or False',
+    'short': 'IV. Answer in one sentence',
+    'long': 'V. Answer in detail'
+  } %}
+
+  <header>
+    {% if payload.school_name %}
+      <div class="school">{{ payload.school_name }}</div>
+    {% endif %}
+    <div class="exam">{{ payload.exam_name or (payload.standard ~ ' ' ~ payload.subject ~ ' - Question Paper') }}</div>
+
+    <div class="meta">
+      <div class="meta-left">
+        <div><strong>Subject:</strong> {{ payload.subject }}</div>
+        {% if payload.total_time %}<div><strong>Time Allowed:</strong> {{ payload.total_time }}</div>{% endif %}
+      </div>
+      <div class="meta-right">
+        {% if payload.exam_date %}<div><strong>Date:</strong> {{ payload.exam_date }}</div>{% endif %}
+        <div><strong>Max. Marks:</strong> {{ payload.total_marks }}</div>
+      </div>
+    </div>
+
+    <div class="subject-row">CLASS: {{ payload.standard }}</div>
+  </header>
+  
+
+  <section class="instructions">
+    <div><b>GENERAL INSTRUCTIONS</b></div>
+    <ul style="margin-top:6px;margin-bottom:0;">
+      <li>All questions are compulsory unless stated otherwise.</li>
+      <li>Read each question carefully and answer as instructed.</li>
+      <li>Write your answers on the separate answer sheet where required.</li>
+      <li>Marks for each question/section are indicated alongside.</li>
+    </ul>
+  </section>
+
+  {% for catkey in category_order %}
+    {% set cat = (payload.categories | selectattr('category','equalto',catkey) | list | first) %}
+    {% if cat and cat.questions %}
+      <div class="category">
+        <h3>{{ titles.get(cat.category, cat.category.upper()) }}</h3>
+        <div class="subtotal"><strong>{{ cat.questions|length }} × {{ cat.marks_per_question }} = {{ cat.questions|length * cat.marks_per_question }}</strong></div>
+
+        {% for q in cat.questions %}
+          <div class="question">
+            <div><strong>{{ loop.index }}.</strong> {{ q.text | replace('\n','<br>') | safe }}</div>
+            {% if q.image_filename %}
+  <img src="{{ q.image_filename }}" alt="question image">
+{% endif %}
+
+
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endfor %}
+</body>
+</html>
